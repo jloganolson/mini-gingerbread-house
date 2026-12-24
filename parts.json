@@ -1,0 +1,86 @@
+[
+  {
+    "id": "side_left",
+    "name": "Side Wall (Left)",
+    "file": "side_wall_left.stl",
+    "color": "#b86b30",
+    "alpha": 1.0,
+    "explode": [
+      -32,
+      0,
+      0
+    ]
+  },
+  {
+    "id": "side_right",
+    "name": "Side Wall (Right)",
+    "file": "side_wall_right.stl",
+    "color": "#b86b30",
+    "alpha": 1.0,
+    "explode": [
+      32,
+      0,
+      0
+    ]
+  },
+  {
+    "id": "gable_front",
+    "name": "Gable Wall (Front)",
+    "file": "gable_wall_front.stl",
+    "color": "#cf8042",
+    "alpha": 1.0,
+    "explode": [
+      0,
+      -18,
+      48
+    ]
+  },
+  {
+    "id": "gable_back",
+    "name": "Gable Wall (Back)",
+    "file": "gable_wall_back.stl",
+    "color": "#cf8042",
+    "alpha": 1.0,
+    "explode": [
+      0,
+      18,
+      48
+    ]
+  },
+  {
+    "id": "roof_left",
+    "name": "Roof Panel (Left)",
+    "file": "roof_panel_left.stl",
+    "color": "#964f1f",
+    "alpha": 1.0,
+    "explode": [
+      -44,
+      0,
+      74
+    ]
+  },
+  {
+    "id": "roof_right",
+    "name": "Roof Panel (Right)",
+    "file": "roof_panel_right.stl",
+    "color": "#a35825",
+    "alpha": 1.0,
+    "explode": [
+      44,
+      0,
+      74
+    ]
+  },
+  {
+    "id": "plate",
+    "name": "9-inch Dinner Plate",
+    "file": "dinner_plate_9in.stl",
+    "color": "#e6ecf2",
+    "alpha": 0.85,
+    "explode": [
+      0,
+      0,
+      -18
+    ]
+  }
+]

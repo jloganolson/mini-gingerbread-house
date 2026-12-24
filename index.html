@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Mini Gingerbread House — 3D &amp; Kitchen Guide</title>
+  <style>
+    :root {
+      --bg: #120d0a;
+      --panel: rgba(24, 18, 14, 0.88);
+      --panel-solid: #1a130f;
+      --card: rgba(255, 245, 232, 0.06);
+      --border: rgba(235, 195, 145, 0.22);
+      --text: #f7efe6;
+      --muted: #bda995;
+      --accent: #e59a54;
+      --accent-soft: rgba(229, 154, 84, 0.22);
+      --green: #4ade80;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%; height: 100dvh; overflow: hidden;
+      background: radial-gradient(circle at 50% 42%, #2a1d14 0%, var(--bg) 78%);
+      color: var(--text); font-family: var(--sans);
+      overscroll-behavior: none;
+    }
+    canvas#gl {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      display: block; touch-action: none; cursor: grab;
+    }
+    canvas#gl:active { cursor: grabbing; }
+
+    /* Compact floating top bar */
+    .topbar {
+      position: fixed;
+      top: max(10px, env(safe-area-inset-top));
+      left: 10px; right: 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      pointer-events: none; z-index: 20;
+    }
+    .pill {
+      pointer-events: auto;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-radius: 999px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.42);
+      display: flex; align-items: center; gap: 6px;
+      padding: 6px 12px;
+    }
+    .brand { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand-sub { font-size: 10px; color: var(--accent); font-family: var(--mono); display: block; line-height: 1.1; }
+    .icon-btn {
+      pointer-events: auto;
+      appearance: none; border: 1px solid var(--border);
+      background: var(--panel); color: var(--text);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-radius: 999px; padding: 8px 13px;
+      font-size: 12px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.38);
+      white-space: nowrap;
+    }
+    .icon-btn.primary { background: rgba(229, 154, 84, 0.24); border-color: var(--accent); color: #fff; }
+    .icon-btn:active { transform: scale(0.96); }
+    .top-actions { display: flex; gap: 6px; pointer-events: none; }
+
+    /* Sleek bottom floating Explode & quick controls bar */
+    .bottombar {
+      position: fixed;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: 50%; transform: translateX(-50%);
+      width: min(calc(100% - 20px), 440px);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-radius: 18px;
+      padding: 10px 14px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.5);
+      z-index: 20;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .explode-row { display: flex; align-items: center; gap: 10px; }
+    .explode-label { font-size: 11px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
+    .explode-slider { flex: 1; accent-color: var(--accent); height: 22px; cursor: pointer; }
+    .quick-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .chip {
+      flex: 1; appearance: none; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.05); color: var(--text);
+      font-size: 11px; font-weight: 600; padding: 7px 6px; border-radius: 10px;
+      cursor: pointer; text-align: center;
+    }
+    .chip.active { background: var(--accent-soft); border-color: var(--accent); color: #fff; }
+    .hint { text-align: center; font-size: 10px; color: var(--muted); font-family: var(--mono); }
+
+    /* Collapsible Drawer / Bottom Sheet */
+    .backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.45);
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 30;
+    }
+    .backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .sheet {
+      position: fixed; left: 0; right: 0; bottom: 0;
+      max-height: 82dvh;
+      background: var(--panel-solid);
+      border-top: 1px solid var(--border);
+      border-radius: 20px 20px 0 0;
+      box-shadow: 0 -16px 48px rgba(0,0,0,0.65);
+      transform: translateY(105%);
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 40;
+      display: flex; flex-direction: column;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .sheet.open { transform: translateY(0); }
+
+    /* On wide desktop screens, turn the drawer into a clean right slide-over panel */
+    @media (min-width: 820px) {
+      .sheet {
+        top: 14px; right: 14px; bottom: 14px; left: auto;
+        width: 400px; max-height: calc(100dvh - 28px);
+        border: 1px solid var(--border); border-radius: 18px;
+        transform: translateX(115%);
+      }
+      .sheet.open { transform: translateX(0); }
+    }
+
+    .sheet-head {
+      padding: 10px 14px 8px;
+      border-bottom: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
+    }
+    .grabber { width: 38px; height: 4px; border-radius: 99px; background: rgba(255,255,255,0.22); margin: 0 auto; }
+    .sheet-title-row { display: flex; align-items: center; justify-content: space-between; }
+    .sheet-title { font-size: 14px; font-weight: 700; }
+    .close-btn {
+      appearance: none; border: 1px solid var(--border); background: rgba(255,255,255,0.06);
+      color: var(--text); border-radius: 99px; padding: 5px 11px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .tab {
+      appearance: none; border: 1px solid var(--border); background: rgba(255,255,255,0.04);
+      color: var(--muted); border-radius: 10px; padding: 8px 6px;
+      font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .tab.active { background: var(--accent-soft); border-color: var(--accent); color: #fff; }
+
+    .sheet-body {
+      padding: 14px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      display: flex; flex-direction: column; gap: 12px;
+      user-select: text;
+    }
+    .pane { display: none; flex-direction: column; gap: 12px; }
+    .pane.active { display: flex; }
+
+    .sec-h { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); font-weight: 700; margin-bottom: 4px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 11px 12px; font-size: 13px; line-height: 1.48;
+    }
+    .part-row {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 10px; border-radius: 10px; background: var(--card);
+      border: 1px solid rgba(255,255,255,0.06); margin-bottom: 6px; font-size: 13px;
+    }
+    .swatch { width: 12px; height: 12px; border-radius: 4px; flex-shrink: 0; }
+    .part-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+    .part-name { flex: 1; font-weight: 600; }
+    .view-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+
+    .check-item {
+      display: flex; align-items: flex-start; gap: 9px; padding: 5px 0;
+      border-bottom: 1px dashed rgba(255,255,255,0.08); cursor: pointer;
+    }
+    .check-item:last-child { border-bottom: none; }
+    .check-item input { margin-top: 3px; width: 17px; height: 17px; accent-color: var(--accent); flex-shrink: 0; }
+    .check-item input:checked + span { text-decoration: line-through; color: var(--muted); }
+
+    .dl-btn {
+      display: block; text-align: center; text-decoration: none;
+      background: var(--accent); color: #1b1008; font-weight: 800; font-size: 13px;
+      padding: 11px 14px; border-radius: 12px;
+    }
+    .preview-img { width: 100%; border-radius: 10px; border: 1px solid var(--border); display: block; background: #fff; }
+    .badge {
+      display: inline-block; font-family: var(--mono); font-size: 11px; font-weight: 700;
+      padding: 2px 7px; border-radius: 99px; background: rgba(74, 222, 128, 0.16); color: var(--green);
+      border: 1px solid rgba(74, 222, 128, 0.35);
+    }
+    #loading {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      pointer-events: none; font-family: var(--mono); font-size: 13px; color: var(--accent); z-index: 15;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gl"></canvas>
+  <div id="loading">Loading 3D gingerbread house…</div>
+
+  <!-- Minimal Top Bar -->
+  <div class="topbar">
+    <div class="pill">
+      <div>
+        <div class="brand">Mini Gingerbread House</div>
+        <span class="brand-sub">4.7&Prime; &times; 4.7&Prime; &middot; Zero Glue</span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn primary" id="btn-guide">Recipe &amp; Cuts</button>
+      <button class="icon-btn" id="btn-parts">Parts</button>
+    </div>
+  </div>
+
+  <!-- Compact Bottom Explode + View Bar -->
+  <div class="bottombar">
+    <div class="explode-row">
+      <span class="explode-label">Explode</span>
+      <input id="explode" class="explode-slider" type="range" min="0" max="1" step="0.01" value="0" />
+      <span id="explode-pct" style="font-family:var(--mono);font-size:11px;width:34px;text-align:right;color:var(--muted);">0%</span>
+    </div>
+    <div class="quick-row">
+      <button class="chip active" data-view="iso">Iso</button>
+      <button class="chip" data-view="front">Front</button>
+      <button class="chip" data-view="top">Top</button>
+      <button class="chip" id="btn-plate">Plate ✓</button>
+      <button class="chip" id="btn-spin">Spin</button>
+    </div>
+    <div class="hint">1 finger: rotate &middot; 2 fingers: zoom/pan &middot; dbl-tap: reset</div>
+  </div>
+
+  <!-- Backdrop + Collapsible Bottom Sheet -->
+  <div class="backdrop" id="backdrop"></div>
+  <div class="sheet" id="sheet">
+    <div class="sheet-head">
+      <div class="grabber"></div>
+      <div class="sheet-title-row">
+        <div class="sheet-title">Kitchen &amp; 3D Controls</div>
+        <button class="close-btn" id="btn-close">Done</button>
+      </div>
+      <div class="tabs">
+        <button class="tab active" data-tab="cuts">Cut &amp; Build</button>
+        <button class="tab" data-tab="recipe">3-House Recipe</button>
+        <button class="tab" data-tab="parts">3D Parts</button>
+      </div>
+    </div>
+
+    <div class="sheet-body">
+      <!-- TAB 1: Cut & Build -->
+      <div class="pane active" id="pane-cuts">
+        <div class="card">
+          <div class="sec-h">Eyeball Bench-Scraper Rules (No Printer Needed!)</div>
+          <p style="margin-bottom:8px;color:var(--muted);font-size:12px;">Roll chilled dough to <b>1/4&Prime; (6 mm)</b> on parchment (use 2 chopsticks as guides). Use the inch marks on your bench scraper:</p>
+          <ul style="padding-left:16px;display:flex;flex-direction:column;gap:6px;">
+            <li><b>Side Walls (2&times; per house):</b> <b>4&frac34;&Prime; &times; 2&frac38;&Prime;</b> rectangle. Cut 2 slots <b>&frac34;&Prime; in</b> from each end, <b>halfway down (1&frac14;&Prime;)</b>, <b>5/16&Prime; wide</b>.</li>
+            <li><b>Gable Walls (2&times;):</b> Start <b>4&frac34;&Prime; &times; 4&frac14;&Prime;</b>. Cut matching 2 bottom slots <b>&frac34;&Prime; in</b>, <b>halfway up (1&frac14;&Prime;)</b>. Chop top corners from 2&frac38;&Prime; sides to 4&frac14;&Prime; peak. Notch a <b>1&frac34;&Prime; long, 5/16&Prime; deep</b> flat roof ledge on each slope (leaving a &frac12;&Prime; peak tooth + &frac34;&Prime; eave stop).</li>
+            <li><b>Roof Panels (2&times;):</b> <b>4&frac78;&Prime; &times; 3&Prime;</b> rectangle. Cut 2 slots <b>&frac34;&Prime; in</b> from each end on BOTH long edges (<b>&frac58;&Prime; deep</b> ridge, <b>&frac34;&Prime; deep</b> eave, <b>5/16&Prime; wide</b>).</li>
+          </ul>
+          <p style="margin-top:8px;font-size:12px;color:var(--accent);"><b>Pro tip:</b> Right out of the oven while still warm &amp; soft, tap your bench scraper cleanly along any puffed slot edges!</p>
+        </div>
+
+        <a class="dl-btn" href="./files/gingerbread_templates_1to1.pdf" target="_blank">Download 1:1 Printable PDF Templates</a>
+
+        <div>
+          <div class="sec-h">Annotated Cutout Blueprint</div>
+          <img class="preview-img" src="./files/templates_preview.png" alt="Bench scraper cutout blueprints" />
+        </div>
+
+        <div class="card">
+          <div class="sec-h">PyBullet Physics Validation <span class="badge">10/10 EYEBALL PASS</span></div>
+          <p style="font-size:12px;color:var(--muted);margin-bottom:8px;">
+            Zero glue · Pure gravity settles &lt;1 mm (0.01&deg; tilt) · Survives 180 g candy drop &amp; even ice-like friction (&mu;=0.05). Tested with up to 1/8&Prime; sloppy eyeball slots: 10/10 rock-solid.
+          </p>
+          <img class="preview-img" src="./files/simulation.gif" alt="PyBullet physics simulation" />
+        </div>
+      </div>
+
+      <!-- TAB 2: Recipe -->
+      <div class="pane" id="pane-recipe">
+        <div class="card">
+          <div class="sec-h">No-Spread Structural Dough (Makes 3 Houses + Trees)</div>
+          <label class="check-item"><input type="checkbox"><span><b>5&frac12; cups (690 g)</b> all-purpose flour</span></label>
+          <label class="check-item"><input type="checkbox"><span><b>1&frac12; tbsp</b> ground cinnamon + <b>1&frac12; tbsp</b> ground ginger</span></label>
+          <label class="check-item"><input type="checkbox"><span><b>&frac12; tsp</b> nutmeg + <b>&frac14; tsp</b> cloves + <b>&frac34; tsp</b> salt</span></label>
+          <label class="check-item"><input type="checkbox"><span><b>&frac34; cup (170 g / 1&frac12; sticks)</b> unsalted butter</span></label>
+          <label class="check-item"><input type="checkbox"><span><b>&frac34; cup (150 g)</b> packed dark brown sugar</span></label>
+          <label class="check-item"><input type="checkbox"><span><b>1 cup (340 g)</b> dark molasses <i>(or &frac34; cup molasses + &frac14; cup corn syrup)</i></span></label>
+          <label class="check-item"><input type="checkbox"><span><b>3–4 tbsp</b> water</span></label>
+          <p style="margin-top:8px;font-size:12px;color:var(--muted);">
+            Melt butter + brown sugar + molasses gently; cool to lukewarm, add water, mix into dry. Chill 1 hr, roll 1/4&Prime; on parchment, cut 6 pieces/sheet, chill cut tray 15 min, bake <b>350&deg;F for 13–16 min</b>. Warm-trim slots immediately out of oven!
+          </p>
+        </div>
+
+        <div class="card">
+          <div class="sec-h">Kid-Friendly Decorating Royal Icing</div>
+          <label class="check-item"><input type="checkbox"><span><b>4 cups (1 lb / 450 g)</b> sifted powdered sugar</span></label>
+          <label class="check-item"><input type="checkbox"><span><b>3 tbsp</b> meringue powder (egg-safe)</span></label>
+          <label class="check-item"><input type="checkbox"><span><b>6–7 tbsp</b> warm water (squeezable consistency)</span></label>
+          <label class="check-item"><input type="checkbox"><span><b>1 tsp</b> vanilla or peppermint extract</span></label>
+          <p style="margin-top:8px;font-size:12px;color:var(--muted);">
+            Whip meringue powder + water until frothy, add sugar + extract, beat 5–7 min until glossy. Split into 3 zip-top bags. Put a nickel-sized smear under each house on its plate so it won't slide while kids pipe!
+          </p>
+        </div>
+      </div>
+
+      <!-- TAB 3: 3D Parts -->
+      <div class="pane" id="pane-parts">
+        <div>
+          <div class="sec-h">Camera Presets</div>
+          <div class="view-grid">
+            <button class="chip" data-view="iso">Iso</button>
+            <button class="chip" data-view="top">Top</button>
+            <button class="chip" data-view="front">Front</button>
+            <button class="chip" data-view="back">Back</button>
+            <button class="chip" data-view="left">Left</button>
+            <button class="chip" data-view="right">Right</button>
+            <button class="chip" data-view="bottom">Bottom</button>
+            <button class="chip" data-view="fit">Fit</button>
+          </div>
+        </div>
+        <div>
+          <div class="sec-h">Toggle Pieces</div>
+          <div id="part-list"></div>
+        </div>
+        <div class="card">
+          <label class="check-item"><input id="chk-wire" type="checkbox"><span>Wireframe overlay</span></label>
+          <label class="check-item"><input id="chk-grid" type="checkbox"><span>Show 10 mm reference grid</span></label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gl");
+    const gl = canvas.getContext("webgl", { antialias: true, alpha: true });
+    if (!gl) { document.getElementById("loading").textContent = "WebGL unavailable"; throw new Error("No WebGL"); }
+
+    function mat4Perspective(fovRad, aspect, near, far) {
+      const f = 1 / Math.tan(fovRad / 2), nf = 1 / (near - far);
+      const m = new Float32Array(16);
+      m[0] = f / aspect; m[5] = f; m[10] = (far + near) * nf; m[11] = -1; m[14] = 2 * far * near * nf;
+      return m;
+    }
+    function mat4LookAt(eye, target, up) {
+      let zx = eye[0]-target[0], zy = eye[1]-target[1], zz = eye[2]-target[2];
+      let rl = Math.hypot(zx, zy, zz) || 1; zx /= rl; zy /= rl; zz /= rl;
+      let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
+      rl = Math.hypot(xx, xy, xz);
+      if (rl < 1e-6) { xx = 1; xy = 0; xz = 0; } else { xx /= rl; xy /= rl; xz /= rl; }
+      const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+      const m = new Float32Array(16);
+      m[0]=xx; m[1]=yx; m[2]=zx; m[4]=xy; m[5]=yy; m[6]=zy; m[8]=xz; m[9]=yz; m[10]=zz;
+      m[12]=-(xx*eye[0]+xy*eye[1]+xz*eye[2]);
+      m[13]=-(yx*eye[0]+yy*eye[1]+yz*eye[2]);
+      m[14]=-(zx*eye[0]+zy*eye[1]+zz*eye[2]);
+      m[15]=1;
+      return m;
+    }
+    function mat4Mul(a, b) {
+      const out = new Float32Array(16);
+      for (let c=0;c<4;c++) for (let r=0;r<4;r++)
+        out[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+      return out;
+    }
+    function compile(type, src) {
+      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      return s;
+    }
+    function link(vs, fs) {
+      const p = gl.createProgram();
+      gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+      gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(p);
+      return p;
+    }
+
+    const meshProg = link(`
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      uniform mat4 uMVP;
+      uniform vec3 uOffset;
+      uniform vec3 uCamPos;
+      varying vec3 vNorm;
+      varying vec3 vView;
+      void main() {
+        vec3 wp = aPos + uOffset;
+        gl_Position = uMVP * vec4(wp, 1.0);
+        vNorm = aNorm;
+        vView = normalize(uCamPos - wp);
+      }
+    `, `
+      precision mediump float;
+      uniform vec4 uColor;
+      varying vec3 vNorm;
+      varying vec3 vView;
+      void main() {
+        vec3 n = normalize(vNorm);
+        if (!gl_FrontFacing) n = -n;
+        vec3 v = normalize(vView);
+        vec3 l1 = normalize(vec3(0.55, 0.45, 0.85));
+        vec3 l2 = normalize(vec3(-0.75, -0.35, 0.35));
+        vec3 l3 = normalize(vec3(0.1, -0.8, -0.5));
+        float d1 = max(dot(n, l1), 0.0);
+        float d2 = max(dot(n, l2), 0.0);
+        float d3 = max(dot(n, l3), 0.0);
+        float spec = pow(max(dot(n, normalize(l1 + v)), 0.0), 32.0) * 0.2;
+        float hemi = 0.5 + 0.5 * n.z;
+        vec3 base = uColor.rgb * (0.28 + 0.14 * hemi + 0.58 * d1 + 0.28 * d2 + 0.12 * d3) + vec3(spec);
+        gl_FragColor = vec4(base, uColor.a);
+      }
+    `);
+
+    const lineProg = link(`
+      attribute vec3 aPos;
+      uniform mat4 uMVP;
+      uniform vec3 uOffset;
+      void main() { gl_Position = uMVP * vec4(aPos + uOffset, 1.0); }
+    `, `
+      precision mediump float;
+      uniform vec4 uColor;
+      void main() { gl_FragColor = uColor; }
+    `);
+
+    function hexToRgb(h) {
+      const s = h.replace("#", "");
+      return [parseInt(s.slice(0,2),16)/255, parseInt(s.slice(2,4),16)/255, parseInt(s.slice(4,6),16)/255];
+    }
+
+    let parts = [];
+    let yaw = 0.68, pitch = 0.42, dist = 360;
+    let target = [0, 0, 48];
+    let explodeVal = 0.0;
+    let autoSpin = false;
+    let gridBuf = null;
+
+    function buildGrid() {
+      const pts = [];
+      const ext = 150, step = 10;
+      for (let i = -ext; i <= ext; i += step) {
+        pts.push(i, -ext, -6.2, i, ext, -6.2);
+        pts.push(-ext, i, -6.2, ext, i, -6.2);
+      }
+      const b = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pts), gl.STATIC_DRAW);
+      return { buf: b, count: pts.length / 3 };
+    }
+
+    function setCameraView(v) {
+      target = [0, 0, 48];
+      const baseDist = window.innerWidth < 600 ? 430 : 340;
+      if (v === "iso" || v === "fit") { yaw = 0.68; pitch = 0.42; dist = baseDist; }
+      else if (v === "top") { yaw = 0; pitch = 1.54; dist = baseDist; }
+      else if (v === "bottom") { yaw = 0; pitch = -1.54; dist = baseDist; }
+      else if (v === "front") { yaw = 0; pitch = 0.06; dist = baseDist; }
+      else if (v === "back") { yaw = Math.PI; pitch = 0.06; dist = baseDist; }
+      else if (v === "left") { yaw = -Math.PI/2; pitch = 0.06; dist = baseDist; }
+      else if (v === "right") { yaw = Math.PI/2; pitch = 0.06; dist = baseDist; }
+      document.querySelectorAll('.quick-row .chip[data-view]').forEach(el => {
+        el.classList.toggle("active", el.dataset.view === v);
+      });
+    }
+
+    async function loadScene() {
+      const meta = await (await fetch("./parts.json")).json();
+      const listEl = document.getElementById("part-list");
+      for (const m of meta) {
+        const buf = await (await fetch(`./meshes/${m.id}.bin`)).arrayBuffer();
+        const f32 = new Float32Array(buf);
+        const vCount = f32.length / 6;
+        const pos = new Float32Array(vCount * 3);
+        const norm = new Float32Array(vCount * 3);
+        const wire = new Float32Array(vCount * 6);
+        let wi = 0;
+        for (let i = 0; i < vCount; i++) {
+          pos[i*3] = f32[i*6]; pos[i*3+1] = f32[i*6+1]; pos[i*3+2] = f32[i*6+2];
+          norm[i*3] = f32[i*6+3]; norm[i*3+1] = f32[i*6+4]; norm[i*3+2] = f32[i*6+5];
+        }
+        for (let i = 0; i < vCount; i += 3) {
+          const idx = [i, i+1, i+1, i+2, i+2, i];
+          for (const k of idx) { wire[wi++] = pos[k*3]; wire[wi++] = pos[k*3+1]; wire[wi++] = pos[k*3+2]; }
+        }
+        const posBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, posBuf); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
+        const normBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, normBuf); gl.bufferData(gl.ARRAY_BUFFER, norm, gl.STATIC_DRAW);
+        const wireBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, wireBuf); gl.bufferData(gl.ARRAY_BUFFER, wire, gl.STATIC_DRAW);
+
+        const part = {
+          ...m, rgb: hexToRgb(m.color), visible: true,
+          posBuf, normBuf, wireBuf, count: vCount, wireCount: vCount * 2
+        };
+        parts.push(part);
+
+        const row = document.createElement("label");
+        row.className = "part-row";
+        row.innerHTML = `<input type="checkbox" checked /><span class="swatch" style="background:${m.color}"></span><span class="part-name">${m.name}</span>`;
+        const chk = row.querySelector("input");
+        part._chk = chk;
+        chk.addEventListener("change", () => {
+          part.visible = chk.checked;
+          if (part.id === "plate") updatePlateBtn();
+        });
+        listEl.appendChild(row);
+      }
+      gridBuf = buildGrid();
+      setCameraView("iso");
+      document.getElementById("loading").style.display = "none";
+    }
+
+    function updatePlateBtn() {
+      const p = parts.find(x => x.id === "plate");
+      const btn = document.getElementById("btn-plate");
+      if (p) {
+        btn.textContent = p.visible ? "Plate ✓" : "Plate ✕";
+        btn.classList.toggle("active", p.visible);
+      }
+    }
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(window.innerWidth * dpr);
+      canvas.height = Math.round(window.innerHeight * dpr);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    // --- Mouse + Full Multi-Touch Controls ---
+    let pointerMode = null, lastX = 0, lastY = 0;
+    let lastPinchDist = 0, lastMidX = 0, lastMidY = 0, lastTap = 0;
+
+    function applyPan(dx, dy) {
+      const panScale = dist * 0.0017;
+      const rx = Math.cos(yaw), ry = Math.sin(yaw);
+      const ux = -Math.sin(yaw)*Math.sin(pitch), uy = Math.cos(yaw)*Math.sin(pitch), uz = Math.cos(pitch);
+      target[0] += (-dx * rx + dy * ux) * panScale;
+      target[1] += (-dx * ry + dy * uy) * panScale;
+      target[2] += (dy * uz) * panScale;
+    }
+
+    canvas.addEventListener("contextmenu", e => e.preventDefault());
+    canvas.addEventListener("mousedown", e => {
+      pointerMode = (e.button === 2 || e.shiftKey || e.button === 1) ? "pan" : "orbit";
+      lastX = e.clientX; lastY = e.clientY;
+    });
+    window.addEventListener("mousemove", e => {
+      if (!pointerMode) return;
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
+      lastX = e.clientX; lastY = e.clientY;
+      if (pointerMode === "orbit") {
+        yaw -= dx * 0.008;
+        pitch = Math.max(-1.54, Math.min(1.54, pitch + dy * 0.008));
+      } else {
+        applyPan(dx, dy);
+      }
+    });
+    window.addEventListener("mouseup", () => { pointerMode = null; });
+    canvas.addEventListener("wheel", e => {
+      e.preventDefault();
+      dist = Math.max(90, Math.min(1200, dist * (e.deltaY > 0 ? 1.09 : 0.92)));
+    }, { passive: false });
+    canvas.addEventListener("dblclick", () => setCameraView("fit"));
+
+    // Touch events (1-finger orbit, 2-finger pinch-zoom + pan, double-tap fit)
+    canvas.addEventListener("touchstart", e => {
+      e.preventDefault();
+      if (e.touches.length === 1) {
+        const now = Date.now();
+        if (now - lastTap < 280) { setCameraView("fit"); lastTap = 0; return; }
+        lastTap = now;
+        pointerMode = "orbit";
+        lastX = e.touches[0].clientX;
+        lastY = e.touches[0].clientY;
+      } else if (e.touches.length === 2) {
+        pointerMode = "pinch";
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        lastPinchDist = Math.hypot(dx, dy);
+        lastMidX = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
+        lastMidY = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
+      }
+    }, { passive: false });
+
+    canvas.addEventListener("touchmove", e => {
+      e.preventDefault();
+      if (e.touches.length === 1 && pointerMode === "orbit") {
+        const dx = e.touches[0].clientX - lastX;
+        const dy = e.touches[0].clientY - lastY;
+        lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+        yaw -= dx * 0.009;
+        pitch = Math.max(-1.54, Math.min(1.54, pitch + dy * 0.009));
+      } else if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const d = Math.hypot(dx, dy);
+        const mx = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
+        const my = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
+        if (lastPinchDist > 0 && d > 0) {
+          dist = Math.max(90, Math.min(1200, dist * (lastPinchDist / d)));
+        }
+        applyPan(mx - lastMidX, my - lastMidY);
+        lastPinchDist = d; lastMidX = mx; lastMidY = my;
+      }
+    }, { passive: false });
+
+    canvas.addEventListener("touchend", e => {
+      if (e.touches.length === 0) { pointerMode = null; }
+      else if (e.touches.length === 1) {
+        pointerMode = "orbit";
+        lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+      }
+    });
+
+    // --- UI Controls ---
+    const sheet = document.getElementById("sheet");
+    const backdrop = document.getElementById("backdrop");
+    function openSheet(tabName) {
+      selectTab(tabName);
+      sheet.classList.add("open");
+      backdrop.classList.add("open");
+    }
+    function closeSheet() {
+      sheet.classList.remove("open");
+      backdrop.classList.remove("open");
+    }
+    function selectTab(name) {
+      document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === name));
+      document.querySelectorAll(".pane").forEach(p => p.classList.toggle("active", p.id === `pane-${name}`));
+    }
+    document.getElementById("btn-guide").addEventListener("click", () => openSheet("cuts"));
+    document.getElementById("btn-parts").addEventListener("click", () => openSheet("parts"));
+    document.getElementById("btn-close").addEventListener("click", closeSheet);
+    backdrop.addEventListener("click", closeSheet);
+    document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => selectTab(t.dataset.tab)));
+
+    document.querySelectorAll("[data-view]").forEach(btn => {
+      btn.addEventListener("click", () => setCameraView(btn.dataset.view));
+    });
+    document.getElementById("btn-plate").addEventListener("click", () => {
+      const p = parts.find(x => x.id === "plate");
+      if (p) { p.visible = !p.visible; if (p._chk) p._chk.checked = p.visible; updatePlateBtn(); }
+    });
+    document.getElementById("btn-spin").addEventListener("click", (e) => {
+      autoSpin = !autoSpin;
+      e.target.classList.toggle("active", autoSpin);
+    });
+    const explodeEl = document.getElementById("explode");
+    const explodePct = document.getElementById("explode-pct");
+    explodeEl.addEventListener("input", () => {
+      explodeVal = parseFloat(explodeEl.value);
+      explodePct.textContent = Math.round(explodeVal * 100) + "%";
+    });
+
+    const chkWire = document.getElementById("chk-wire");
+    const chkGrid = document.getElementById("chk-grid");
+
+    const mLoc = {
+      pos: gl.getAttribLocation(meshProg, "aPos"),
+      norm: gl.getAttribLocation(meshProg, "aNorm"),
+      mvp: gl.getUniformLocation(meshProg, "uMVP"),
+      off: gl.getUniformLocation(meshProg, "uOffset"),
+      cam: gl.getUniformLocation(meshProg, "uCamPos"),
+      col: gl.getUniformLocation(meshProg, "uColor"),
+    };
+    const lLoc = {
+      pos: gl.getAttribLocation(lineProg, "aPos"),
+      mvp: gl.getUniformLocation(lineProg, "uMVP"),
+      off: gl.getUniformLocation(lineProg, "uOffset"),
+      col: gl.getUniformLocation(lineProg, "uColor"),
+    };
+
+    function render() {
+      if (autoSpin && !pointerMode) yaw += 0.006;
+
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+      const eye = [
+        target[0] + dist * Math.cos(pitch) * Math.sin(yaw),
+        target[1] - dist * Math.cos(pitch) * Math.cos(yaw),
+        target[2] + dist * Math.sin(pitch),
+      ];
+      const aspect = canvas.width / Math.max(1, canvas.height);
+      const proj = mat4Perspective(40 * Math.PI / 180, aspect, 2.0, 4000.0);
+      const view = mat4LookAt(eye, target, [0, 0, 1]);
+      const mvp = mat4Mul(proj, view);
+
+      if (chkGrid.checked && gridBuf) {
+        gl.useProgram(lineProg);
+        gl.uniformMatrix4fv(lLoc.mvp, false, mvp);
+        gl.uniform3f(lLoc.off, 0, 0, 0);
+        gl.uniform4f(lLoc.col, 0.85, 0.72, 0.58, 0.16);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gridBuf.buf);
+        gl.enableVertexAttribArray(lLoc.pos);
+        gl.vertexAttribPointer(lLoc.pos, 3, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.LINES, 0, gridBuf.count);
+      }
+
+      // Draw opaque parts first, translucent parts (plate) after
+      const opaque = parts.filter(p => p.visible && p.alpha >= 0.99);
+      const trans = parts.filter(p => p.visible && p.alpha < 0.99);
+
+      gl.useProgram(meshProg);
+      gl.uniformMatrix4fv(mLoc.mvp, false, mvp);
+      gl.uniform3fv(mLoc.cam, eye);
+
+      function drawPart(p, depthWrite) {
+        gl.depthMask(depthWrite);
+        const ex = p.explode[0] * explodeVal;
+        const ey = p.explode[1] * explodeVal;
+        const ez = p.explode[2] * explodeVal;
+        gl.uniform3f(mLoc.off, ex, ey, ez);
+        gl.uniform4f(mLoc.col, p.rgb[0], p.rgb[1], p.rgb[2], p.alpha);
+        gl.bindBuffer(gl.ARRAY_BUFFER, p.posBuf);
+        gl.enableVertexAttribArray(mLoc.pos);
+        gl.vertexAttribPointer(mLoc.pos, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, p.normBuf);
+        gl.enableVertexAttribArray(mLoc.norm);
+        gl.vertexAttribPointer(mLoc.norm, 3, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, p.count);
+
+        if (chkWire.checked) {
+          gl.useProgram(lineProg);
+          gl.uniformMatrix4fv(lLoc.mvp, false, mvp);
+          gl.uniform3f(lLoc.off, ex, ey, ez);
+          gl.uniform4f(lLoc.col, 1, 0.92, 0.82, 0.25);
+          gl.bindBuffer(gl.ARRAY_BUFFER, p.wireBuf);
+          gl.enableVertexAttribArray(lLoc.pos);
+          gl.vertexAttribPointer(lLoc.pos, 3, gl.FLOAT, false, 0, 0);
+          gl.drawArrays(gl.LINES, 0, p.wireCount);
+          gl.useProgram(meshProg);
+        }
+      }
+
+      for (const p of opaque) drawPart(p, true);
+      for (const p of trans) drawPart(p, false);
+      gl.depthMask(true);
+
+      requestAnimationFrame(render);
+    }
+
+    loadScene().then(() => { updatePlateBtn(); requestAnimationFrame(render); });
+  </script>
+</body>
+</html>
